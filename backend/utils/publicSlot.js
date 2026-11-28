@@ -2,6 +2,7 @@
 export function toPublicSlot(slot) {
   return {
     _id: slot._id,
+    lot: slot.lot ,
     slotNumber: slot.slotNumber,
     zone: slot.zone,
     type: slot.type,

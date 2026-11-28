@@ -1,19 +1,28 @@
+// src/hooks/useLiveSlots.js
 import { useEffect, useState } from 'react';
 import axiosClient from '../api/axiosClient';
 import { socket } from '../api/socket';
 
-export default function useLiveSlots() {
+// live slots of ONE lot: fetch, join the lot's room, rejoin and refetch on every reconnect
+export default function useLiveSlots(lotId) {
   const [slots, setSlots] = useState([]);
-  const [connected, setConnected] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [connected, setConnected] = useState(socket.connected);
+  const [loading, setLoading] = useState(Boolean(lotId));
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setSlots([]);
+    setError('');
+    if (!lotId) {
+      setLoading(false);
+      return undefined;
+    }
+    setLoading(true);
     let cancelled = false;
 
     async function loadSlots() {
       try {
-        const res = await axiosClient.get('/slots');
+        const res = await axiosClient.get('/slots', { params: { lotId } });
         if (!cancelled) {
           setSlots(res.data);
           setError('');
@@ -27,14 +36,14 @@ export default function useLiveSlots() {
 
     function onConnect() {
       setConnected(true);
-      loadSlots(); // har (re)connect pe fresh fetch: miss hue events cover ho jaate hain
+      socket.emit('lot:join', lotId); // the server forgets rooms when a connection drops
+      loadSlots(); // events missed while offline are not replayed, so refetch
     }
-    
     function onDisconnect() {
       setConnected(false);
     }
-
     function onSlotUpdated(updated) {
+      if (updated.lot && String(updated.lot) !== String(lotId)) return;
       setSlots((prev) =>
         prev.some((s) => s._id === updated._id)
           ? prev.map((s) => (s._id === updated._id ? updated : s))
@@ -46,17 +55,22 @@ export default function useLiveSlots() {
     socket.on('disconnect', onDisconnect);
     socket.on('slot:updated', onSlotUpdated);
 
-    loadSlots(); // socket ke bina bhi page pe data aaye
-    socket.connect();
+    loadSlots();
+    if (socket.connected) {
+      setConnected(true);
+      socket.emit('lot:join', lotId);
+    } else {
+      socket.connect();
+    }
 
     return () => {
       cancelled = true;
+      socket.emit('lot:leave', lotId);
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('slot:updated', onSlotUpdated);
-      socket.disconnect();
     };
-  }, []);
+  }, [lotId]);
 
   return { slots, connected, loading, error };
 }

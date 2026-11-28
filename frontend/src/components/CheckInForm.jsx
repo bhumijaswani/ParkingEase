@@ -8,214 +8,204 @@ import {
   validateVehicleType,
 } from '../utils/validators';
 
-export default function CheckInForm() {
-  const [vehicleNumber, setVehicleNumber] = useState('');
-  const [vehicleNumberError, setVehicleNumberError] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [lookupDone, setLookupDone] = useState(false);
-  const [existingOwner, setExistingOwner] = useState(null); // mila to yahan aayega
+const normalize = (v) => v.toUpperCase().replace(/\s/g, '');
+const emptyDetails = { name: '', phoneNumber: '', vehicleType: '' };
 
-  const [newDetails, setNewDetails] = useState({ name: '', phoneNumber: '', vehicleType: '' });
+export default function CheckInForm({ onDone }) {
+  const [vehicleNumber, setVehicleNumber] = useState('');
+  const [vehicleError, setVehicleError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [lookup, setLookup] = useState(null); // { owner, info } after "Check vehicle"
+  const [details, setDetails] = useState(emptyDetails);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const owner = lookup?.owner ?? null;
+  const info = lookup?.info ?? null; // booking lookup result
+  const bookedHere = Boolean(info?.hasBooking && info.atThisLot);
+  const bookedElsewhere = Boolean(info?.hasBooking && !info.atThisLot);
+  const needsDetails = Boolean(lookup) && !owner && !bookedHere;
+
+  function reset() {
+    setVehicleNumber('');
+    setVehicleError('');
+    setLookup(null);
+    setDetails(emptyDetails);
+    setErrors({});
+    setSubmitError('');
+  }
+
   async function handleCheckVehicle() {
+    setSuccess('');
+    setSubmitError('');
     const err = validateVehicleNumber(vehicleNumber);
-    setVehicleNumberError(err);
+    setVehicleError(err);
     if (err) return;
 
     setChecking(true);
-    setSubmitError('');
+    const number = normalize(vehicleNumber);
     try {
-      const res = await axiosClient.get(`/vehicle-owners/${vehicleNumber.toUpperCase()}`);
-      setExistingOwner(res.data); // registered mila
-    } catch (err) {
-      if (err.response?.status === 404) {
-        setExistingOwner(null); // registered nahi mila — naya form dikhega
-      } else {
-        setSubmitError('Something went wrong while checking vehicle.');
-      }
+      const [bookingRes, ownerRes] = await Promise.all([
+        axiosClient.get(`/sessions/booking/${number}`),
+        axiosClient.get(`/vehicle-owners/${number}`).catch((e) => {
+          if (e.response?.status === 404) return null; // not registered yet
+          throw e;
+        }),
+      ]);
+      setLookup({ owner: ownerRes?.data ?? null, info: bookingRes.data });
+    } catch (e) {
+      setSubmitError(e.response?.data?.error || 'Could not check this vehicle. Please try again.');
     } finally {
-      setLookupDone(true);
       setChecking(false);
     }
   }
 
-  function handleNewDetailChange(e) {
+  function handleDetailChange(e) {
     const { name, value } = e.target;
-    setNewDetails((prev) => ({ ...prev, [name]: value }));
+    setDetails((prev) => ({ ...prev, [name]: value }));
   }
 
-  function handleNewDetailBlur(e) {
+  function handleDetailBlur(e) {
     const { name, value } = e.target;
-    let error = '';
-    if (name === 'name') error = validateName(value);
-    if (name === 'phoneNumber') error = validatePhone(value);
-    if (name === 'vehicleType') error = validateVehicleType(value);
-    setErrors((prev) => ({ ...prev, [name]: error }));
+    const rules = { name: validateName, phoneNumber: validatePhone, vehicleType: validateVehicleType };
+    setErrors((prev) => ({ ...prev, [name]: rules[name](value) }));
   }
 
-  async function handleConfirmCheckIn() {
+  async function handleConfirm() {
     setSubmitError('');
+    let payload = { vehicleNumber: normalize(vehicleNumber) };
+
+    if (needsDetails) {
+      const newErrors = {
+        name: validateName(details.name),
+        phoneNumber: validatePhone(details.phoneNumber),
+        vehicleType: validateVehicleType(details.vehicleType),
+      };
+      setErrors(newErrors);
+      if (Object.values(newErrors).some(Boolean)) return;
+      payload = { ...payload, name: details.name.trim(), phoneNumber: details.phoneNumber.trim(), vehicleType: details.vehicleType };
+    } else if (owner) {
+      payload = { ...payload, name: owner.name, phoneNumber: owner.phoneNumber, vehicleType: owner.vehicleType };
+    } else {
+      // booked, not in the gate registry: the server takes the details from the booking account
+      payload = { ...payload, vehicleType: info.booking.vehicleType };
+    }
+
     setLoading(true);
     try {
-      const payload = existingOwner
-        ? {
-            name: existingOwner.name,
-            phoneNumber: existingOwner.phoneNumber,
-            vehicleNumber: vehicleNumber.toUpperCase(),
-            vehicleType: existingOwner.vehicleType,
-          }
-        : {
-            name: newDetails.name.trim(),
-            phoneNumber: newDetails.phoneNumber.trim(),
-            vehicleNumber: vehicleNumber.toUpperCase(),
-            vehicleType: newDetails.vehicleType,
-          };
-
-      if (!existingOwner) {
-        const newErrors = {
-          name: validateName(newDetails.name),
-          phoneNumber: validatePhone(newDetails.phoneNumber),
-          vehicleType: validateVehicleType(newDetails.vehicleType),
-        };
-        setErrors(newErrors);
-        if (Object.values(newErrors).some((e) => e !== '')) {
-          setLoading(false);
-          return;
-        }
-      }
-
       const res = await axiosClient.post('/sessions/check-in', payload);
-      setSuccess(`Checked in! Slot: ${res.data.slot.slotNumber}`);
-
-      // reset everything for next vehicle
-      setVehicleNumber('');
-      setLookupDone(false);
-      setExistingOwner(null);
-      setNewDetails({ name: '', phoneNumber: '', vehicleType: '' });
-      setErrors({});
-    } catch (err) {
-      setSubmitError(err.response?.data?.error || 'Something went wrong. Please try again.');
+      const how = res.data.source === 'booking' ? 'booked slot' : 'best available slot';
+      setSuccess(`Checked in at slot ${res.data.slot.slotNumber} (${how})`);
+      reset();
+      onDone?.();
+    } catch (e) {
+      setSubmitError(e.response?.data?.error || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
   }
 
-  function handleReset() {
-    setVehicleNumber('');
-    setLookupDone(false);
-    setExistingOwner(null);
-    setNewDetails({ name: '', phoneNumber: '', vehicleType: '' });
-    setErrors({});
-    setSubmitError('');
-  }
+  const buttonLabel = bookedHere ? 'Check in booked vehicle' : needsDetails ? 'Register & check in' : 'Check in';
+  const holdUntil = bookedHere
+    ? new Date(info.booking.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '';
 
   return (
     <div>
       {success && <div className="success-banner">{success}</div>}
       {submitError && <div className="error-text" style={{ marginBottom: 16 }}>{submitError}</div>}
 
-      {/* Step 1: Vehicle number */}
       <div className="form-group">
         <label className="form-label">Vehicle Number</label>
         <input
           type="text"
-          className={`form-input ${vehicleNumberError ? 'input-error' : ''}`}
+          className={`form-input ${vehicleError ? 'input-error' : ''}`}
           value={vehicleNumber}
-          onChange={(e) => { setVehicleNumber(e.target.value); setLookupDone(false); }}
+          onChange={(e) => { setVehicleNumber(e.target.value); setLookup(null); }}
+          onKeyDown={(e) => e.key === 'Enter' && !lookup && handleCheckVehicle()}
           placeholder="e.g. DL1AB1234"
-          disabled={lookupDone}
+          disabled={Boolean(lookup)}
         />
-        {vehicleNumberError && <div className="error-text">{vehicleNumberError}</div>}
+        {vehicleError && <div className="error-text">{vehicleError}</div>}
       </div>
 
-      {!lookupDone && (
+      {!lookup && (
         <button className="btn-primary" onClick={handleCheckVehicle} disabled={checking}>
-          {checking ? 'Checking...' : 'Check Vehicle'}
+          {checking ? 'Checking...' : 'Check vehicle'}
         </button>
       )}
 
-      {/* Step 2a: Already registered */}
-      {lookupDone && existingOwner && (
+      {lookup && (
         <>
-          <div className="form-group">
-            <label className="form-label">Name</label>
-            <input className="form-input" value={existingOwner.name} disabled />
+          {bookedHere && (
+            <div className="notice notice-info">
+              <strong>Booked:</strong> slot {info.booking.slotNumber}, held until {holdUntil}
+            </div>
+          )}
+          {bookedElsewhere && (
+            <div className="notice notice-warn">
+              This vehicle has a booking at {info.booking.lot?.name}, {info.booking.lot?.area}. Please send them there.
+            </div>
+          )}
+
+          {owner && (
+            <>
+              <div className="form-group">
+                <label className="form-label">Name</label>
+                <input className="form-input" value={owner.name} disabled />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Vehicle Type</label>
+                <input className="form-input" value={owner.vehicleType} disabled />
+              </div>
+            </>
+          )}
+
+          {needsDetails && (
+            <>
+              <p className="muted" style={{ marginBottom: 12 }}>New vehicle: please fill in the details</p>
+
+              <div className="form-group">
+                <label className="form-label">Full Name</label>
+                <input type="text" name="name" className={`form-input ${errors.name ? 'input-error' : ''}`}
+                  value={details.name} onChange={handleDetailChange} onBlur={handleDetailBlur} placeholder="e.g. Rahul Sharma" />
+                {errors.name && <div className="error-text">{errors.name}</div>}
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Phone Number</label>
+                <input type="text" name="phoneNumber" className={`form-input ${errors.phoneNumber ? 'input-error' : ''}`}
+                  value={details.phoneNumber} onChange={handleDetailChange} onBlur={handleDetailBlur} placeholder="e.g. 9876543210" />
+                {errors.phoneNumber && <div className="error-text">{errors.phoneNumber}</div>}
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Vehicle Type</label>
+                <select name="vehicleType" className={`form-input ${errors.vehicleType ? 'input-error' : ''}`}
+                  value={details.vehicleType} onChange={handleDetailChange} onBlur={handleDetailBlur}>
+                  <option value="">Select type</option>
+                  <option value="car">Car</option>
+                  <option value="bike">Bike</option>
+                  <option value="ev">EV</option>
+                  <option value="disabled">Accessible</option>
+                </select>
+                {errors.vehicleType && <div className="error-text">{errors.vehicleType}</div>}
+              </div>
+            </>
+          )}
+
+          {!bookedElsewhere && (
+            <button className="btn-primary" onClick={handleConfirm} disabled={loading}>
+              {loading ? 'Checking in...' : buttonLabel}
+            </button>
+          )}
+
+          <div className="link-row">
+            <a onClick={reset} style={{ cursor: 'pointer' }}>← Check a different vehicle</a>
           </div>
-          <div className="form-group">
-            <label className="form-label">Vehicle Type</label>
-            <input className="form-input" value={existingOwner.vehicleType} disabled />
-          </div>
-          <button className="btn-primary" onClick={handleConfirmCheckIn} disabled={loading}>
-            {loading ? 'Checking in...' : 'Check In'}
-          </button>
         </>
-      )}
-
-      {/* Step 2b: New vehicle — poora form */}
-      {lookupDone && !existingOwner && (
-        <>
-          <p className="page-subtitle" style={{ marginTop: 8 }}>New vehicle — please fill in details</p>
-
-          <div className="form-group">
-            <label className="form-label">Full Name</label>
-            <input
-              type="text"
-              name="name"
-              className={`form-input ${errors.name ? 'input-error' : ''}`}
-              value={newDetails.name}
-              onChange={handleNewDetailChange}
-              onBlur={handleNewDetailBlur}
-              placeholder="e.g. Rahul Sharma"
-            />
-            {errors.name && <div className="error-text">{errors.name}</div>}
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Phone Number</label>
-            <input
-              type="text"
-              name="phoneNumber"
-              className={`form-input ${errors.phoneNumber ? 'input-error' : ''}`}
-              value={newDetails.phoneNumber}
-              onChange={handleNewDetailChange}
-              onBlur={handleNewDetailBlur}
-              placeholder="e.g. 9876543210"
-            />
-            {errors.phoneNumber && <div className="error-text">{errors.phoneNumber}</div>}
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Vehicle Type</label>
-            <select
-              name="vehicleType"
-              className={`form-input ${errors.vehicleType ? 'input-error' : ''}`}
-              value={newDetails.vehicleType}
-              onChange={handleNewDetailChange}
-              onBlur={handleNewDetailBlur}
-            >
-              <option value="">Select type</option>
-              <option value="car">Car</option>
-              <option value="bike">Bike</option>
-              <option value="ev">EV</option>
-              <option value="disabled">Accessible / Disabled</option>
-            </select>
-            {errors.vehicleType && <div className="error-text">{errors.vehicleType}</div>}
-          </div>
-
-          <button className="btn-primary" onClick={handleConfirmCheckIn} disabled={loading}>
-            {loading ? 'Registering & checking in...' : 'Register & Check In'}
-          </button>
-        </>
-      )}
-
-      {lookupDone && (
-        <div className="link-row">
-          <a onClick={handleReset} style={{ cursor: 'pointer' }}>← Check a different vehicle</a>
-        </div>
       )}
     </div>
   );

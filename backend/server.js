@@ -13,6 +13,8 @@ import authRoutes from './routes/authRoute.js';
 import vehicleOwnerRoutes from './routes/vehicleOwnerRoute.js';
 import lotRoutes from './routes/lotRoute.js';
 import bookingRoutes from './routes/bookingRoute.js';
+import customerAuthRoutes from './routes/customerAuthRoute.js';
+
 const app = express();
 
 const server = http.createServer(app);
@@ -30,6 +32,9 @@ app.use('/api/slots', slotRoutes);
 
 app.use('/api', lotRoutes);
 app.use('/api/bookings', bookingRoutes);
+
+app.use('/api/customer', customerAuthRoutes);
+
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });

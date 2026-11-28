@@ -7,6 +7,7 @@ const bookingSchema = new mongoose.Schema(
     slot: { type: mongoose.Schema.Types.ObjectId, ref: 'Slot', required: true },
     slotNumber: { type: String, required: true }, // snapshot, same idea as Session
     vehicleNumber: { type: String, required: true, uppercase: true, trim: true },
+     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     vehicleType: {
       type: String,
       enum: ['car', 'bike', 'ev', 'disabled'],
@@ -29,5 +30,10 @@ bookingSchema.index(
   { unique: true, partialFilterExpression: { status: 'ACTIVE' } }
 );
 bookingSchema.index({ status: 1, expiresAt: 1 });
+// one ACTIVE booking per customer account
+bookingSchema.index(
+  { owner: 1 },
+  { unique: true, partialFilterExpression: { status: 'ACTIVE' } }
+);
 
 export const Booking = mongoose.model('Booking', bookingSchema);

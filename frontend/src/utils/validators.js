@@ -26,3 +26,16 @@ export function validateVehicleType(vehicleType) {
   if (!vehicleType) return 'Please select a vehicle type';
   return '';
 }
+export function validateEmail(email) {
+  const e = String(email ?? '').trim();
+  if (!e) return 'Email is required';
+  if (e.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return 'Enter a valid email address';
+  return '';
+}
+
+export function validatePassword(password) {
+  if (!password) return 'Password is required';
+  if (password.length < 8) return 'Password must be at least 8 characters';
+  if (new TextEncoder().encode(password).length > 72) return 'Password is too long (max 72 characters)';
+  return '';
+}

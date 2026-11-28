@@ -13,6 +13,7 @@ import { freeSlotFilter } from './bookingService.js';
 const MAX_ATTEMPTS = 5;
 const VEHICLE_TYPES = ['car', 'bike', 'ev', 'disabled'];
 const PAYMENT_METHODS = ['cash', 'qr'];
+const FARE_VALID_MINUTES = 10;
 
 // take the slot AND clear any hold on it, in one atomic update
 const OCCUPY_AND_CLEAR = {
@@ -58,8 +59,7 @@ async function claimWalkInSlot(lotObjectId, vehicleType) {
   }
   return null;
 }
-
-export async function checkInWalkIn({ lotId, name, phoneNumber, vehicleNumber, vehicleType }) {
+export async function checkInWalkIn({ lotId, name, phoneNumber, vehicleNumber, vehicleType, staffId }) {
   if (!mongoose.isValidObjectId(lotId)) throw new Error('Invalid lot');
   const lotObjectId = new mongoose.Types.ObjectId(lotId);
   if (!(await Lot.exists({ _id: lotObjectId }))) throw new Error('Lot not found');
@@ -88,11 +88,12 @@ export async function checkInWalkIn({ lotId, name, phoneNumber, vehicleNumber, v
   const owner = await User.findOne({ vehicleNumber: number, role: 'vehicleOwner' });
   const type = booking?.vehicleType ?? owner?.vehicleType ?? vehicleType;
   if (!VEHICLE_TYPES.includes(type)) throw new Error('Invalid vehicle type');
+  const bookingOwner = booking?.owner ? await User.findById(booking.owner).select('name') : null;
 
   const ownerDoc =
     owner ??
     new User({
-      name,
+      name: name || bookingOwner?.name,
       phoneNumber: phoneNumber || booking?.phoneNumber,
       vehicleNumber: number,
       vehicleType: type,
@@ -130,6 +131,7 @@ export async function checkInWalkIn({ lotId, name, phoneNumber, vehicleNumber, v
       checkInTime: new Date(),
       status: 'ACTIVE',
       booking: booking ? booking._id : null,
+      checkedInBy: staffId,
     });
   } catch (err) {
     await undoClaim(slot._id, booking);
@@ -170,30 +172,41 @@ export async function initiateCheckout({ vehicleNumber, lotId }) {
 
   session.durationMinutes = durationMinutes;
   session.fare = calculateFare(durationMinutes, rate);
+  session.fareCalculatedAt = new Date();
   await session.save();
 
-  return { session };
+  const fareValidUntil = new Date(session.fareCalculatedAt.getTime() + FARE_VALID_MINUTES * 60 * 1000);
+  return { session, fareValidUntil };
 }
 
 // step 2: payment received, close the session and free the slot
-export async function confirmPayment({ vehicleNumber, paymentMethod, lotId }) {
+export async function confirmPayment({ vehicleNumber, paymentMethod, lotId, staffId }) {
   if (!PAYMENT_METHODS.includes(paymentMethod)) throw new Error('Invalid payment method');
 
-  // atomic: if two clicks arrive together, only one can close the session
+  const freshAfter = new Date(Date.now() - FARE_VALID_MINUTES * 60 * 1000);
+
+  // atomic: a double click can't close the session twice, and a stale fare can't be confirmed
   const session = await Session.findOneAndUpdate(
-    { ...activeSessionQuery(vehicleNumber, lotId), fare: { $ne: null } },
+    {
+      ...activeSessionQuery(vehicleNumber, lotId),
+      fare: { $ne: null },
+      fareCalculatedAt: { $gte: freshAfter },
+    },
     {
       $set: {
         checkOutTime: new Date(),
         status: 'COMPLETED',
         paymentStatus: 'PAID',
         paymentMethod,
+        checkedOutBy: staffId,
       },
     },
     { returnDocument: 'after' }
   );
   if (!session) {
-    throw new Error('No pending checkout found for this vehicle. Calculate the fare first.');
+    throw new Error(
+      'No pending checkout for this vehicle, or the fare has expired. Please calculate the fare again.'
+    );
   }
 
   const slot = await Slot.findByIdAndUpdate(

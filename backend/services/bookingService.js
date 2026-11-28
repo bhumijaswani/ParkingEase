@@ -9,7 +9,6 @@ const HOLD_MINUTES = 15;
 const MAX_ATTEMPTS = 5;
 const VEHICLE_TYPES = ['car', 'bike', 'ev', 'disabled'];
 const VEHICLE_NUMBER_REGEX = /^[A-Z]{2}[0-9]{1,2}[A-Z]{1,2}[0-9]{4}$/;
-const PHONE_REGEX = /^[6-9]\d{9}$/;
 
 // shared update that clears a hold
 export const RELEASE_RESERVATION = {
@@ -30,27 +29,33 @@ export function freeSlotFilter(lotId, vehicleType, now) {
   };
 }
 
-export async function reserveSlot({ lotId, vehicleType, vehicleNumber, phoneNumber }) {
-  const number = (vehicleNumber || '').toUpperCase().replace(/\s/g, '');
+export async function reserveSlot({ ownerId, phoneNumber, lotId, vehicleType, vehicleNumber }) {
+  const number = String(vehicleNumber ?? '').toUpperCase().replace(/\s/g, '');
   if (!VEHICLE_NUMBER_REGEX.test(number)) throw new Error('Invalid vehicle number');
-  if (!PHONE_REGEX.test((phoneNumber || '').trim())) throw new Error('Invalid phone number');
   if (!VEHICLE_TYPES.includes(vehicleType)) throw new Error('Invalid vehicle type');
   if (!mongoose.isValidObjectId(lotId)) throw new Error('Invalid lot');
+  if (!mongoose.isValidObjectId(ownerId)) throw new Error('Invalid account');
 
   const lotObjectId = new mongoose.Types.ObjectId(lotId); // aggregate() doesn't auto-cast
   const lot = await Lot.findById(lotObjectId);
   if (!lot) throw new Error('Lot not found');
 
   const now = new Date();
+  const mine = { $or: [{ vehicleNumber: number }, { owner: ownerId }] };
 
-  // clear this vehicle's stale holds so they can't block a fresh booking
+  // clear this vehicle's and account's stale holds so they can't block a fresh booking
   await Booking.updateMany(
-    { vehicleNumber: number, status: 'ACTIVE', expiresAt: { $lt: now } },
+    { ...mine, status: 'ACTIVE', expiresAt: { $lt: now } },
     { $set: { status: 'EXPIRED' } }
   );
 
-  if (await Booking.findOne({ vehicleNumber: number, status: 'ACTIVE' })) {
-    throw new Error('This vehicle already has an active booking');
+  const active = await Booking.findOne({ ...mine, status: 'ACTIVE' });
+  if (active) {
+    throw new Error(
+      active.vehicleNumber === number
+        ? 'This vehicle already has an active booking'
+        : 'You already have an active booking'
+    );
   }
   if (await Session.findOne({ vehicleNumber: number, status: 'ACTIVE' })) {
     throw new Error('This vehicle is already parked');
@@ -91,12 +96,13 @@ export async function reserveSlot({ lotId, vehicleType, vehicleNumber, phoneNumb
     try {
       const booking = await Booking.create({
         _id: bookingId,
+        owner: ownerId,
         lot: lot._id,
         slot: slot._id,
         slotNumber: slot.slotNumber,
         vehicleNumber: number,
         vehicleType,
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: String(phoneNumber ?? '').trim(),
         expiresAt,
       });
       return { booking, slot, lot };
@@ -106,7 +112,7 @@ export async function reserveSlot({ lotId, vehicleType, vehicleNumber, phoneNumb
         { _id: slot._id, 'reservation.booking': bookingId },
         RELEASE_RESERVATION
       );
-      if (err.code === 11000) throw new Error('This vehicle already has an active booking');
+      if (err.code === 11000) throw new Error('You already have an active booking, or this vehicle does');
       throw err;
     }
   }
@@ -114,18 +120,19 @@ export async function reserveSlot({ lotId, vehicleType, vehicleNumber, phoneNumb
   throw new Error('Could not reserve a slot, please try again');
 }
 
-export async function getBooking(bookingId) {
+// ownership is part of the query, so someone else's booking id just returns "not found"
+export async function getBooking(bookingId, ownerId) {
   if (!mongoose.isValidObjectId(bookingId)) throw new Error('Invalid booking id');
-  const booking = await Booking.findById(bookingId)
+  const booking = await Booking.findOne({ _id: bookingId, owner: ownerId })
     .populate('lot', 'name area address')
     .populate('slot', 'slotNumber type zone');
   if (!booking) throw new Error('Booking not found');
   return booking;
 }
 
-export async function cancelBooking(bookingId) {
+export async function cancelBooking(bookingId, ownerId) {
   if (!mongoose.isValidObjectId(bookingId)) throw new Error('Invalid booking id');
-  const booking = await Booking.findById(bookingId);
+  const booking = await Booking.findOne({ _id: bookingId, owner: ownerId });
   if (!booking) throw new Error('Booking not found');
   if (booking.status !== 'ACTIVE') {
     throw new Error(`Booking is already ${booking.status.toLowerCase()}`);
@@ -146,6 +153,13 @@ export async function cancelBooking(bookingId) {
     { returnDocument: 'after' }
   );
   return { booking, slot };
+}
+
+export async function listMyBookings(ownerId) {
+  return Booking.find({ owner: ownerId })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .populate('lot', 'name area address');
 }
 
 // run on a timer; returns the slots it freed so the caller can broadcast them

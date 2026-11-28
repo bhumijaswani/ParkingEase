@@ -10,7 +10,7 @@ const userSchema = new mongoose.Schema(
     },
       role: {
       type: String,
-      enum: ['admin', 'staff', 'vehicleOwner'],
+      enum: ['admin', 'staff', 'customer', 'vehicleOwner'],
       required: true,
     },
     // staff only: the one lot they work at
@@ -55,6 +55,11 @@ userSchema.pre('validate', function () {
   }
   if (this.role === 'staff' && !this.lot) {
     throw new Error('Staff must be assigned to a ParkingLot');
+  }
+  if (this.role === 'customer') {
+    if (!this.email || !this.passwordHash || !this.phoneNumber) {
+      throw new Error('Customer must have email, passwordHash and phoneNumber');
+    }
   }
   if (this.role === 'vehicleOwner') {
     if (!this.vehicleNumber || !this.vehicleType || !this.phoneNumber) {

@@ -139,3 +139,64 @@ body {
   margin-bottom: 16px;
   text-align: center;
 }
+.page-container.wide { max-width: 960px; }
+
+.header-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.muted { color: var(--color-text-muted); font-size: 13px; }
+
+.tabs { display: flex; gap: 8px; margin: 16px 0 20px; flex-wrap: wrap; }
+.tab { flex: 1; min-width: 110px; padding: 10px 14px; background: var(--color-white); color: var(--color-primary); border: 1.5px solid var(--color-primary); border-radius: var(--radius); font-size: 15px; font-weight: 600; cursor: pointer; }
+.tab.active { background: var(--color-primary); color: var(--color-white); }
+
+.btn-secondary { padding: 12px; background: var(--color-white); color: var(--color-primary); border: 1.5px solid var(--color-primary); border-radius: var(--radius); font-size: 15px; font-weight: 600; cursor: pointer; }
+.btn-row { display: flex; gap: 10px; }
+.btn-row > button { flex: 1; }
+.btn-primary.small, .btn-secondary.small { width: auto; padding: 6px 12px; font-size: 13px; }
+
+.badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.badge-blue { background: var(--color-primary-light); color: var(--color-primary-dark); }
+.badge-green { background: #ecfdf5; color: #065f46; }
+
+.notice { padding: 12px; border-radius: var(--radius); font-size: 14px; margin-bottom: 16px; }
+.notice-info { background: var(--color-primary-light); color: var(--color-primary-dark); }
+.notice-warn { background: #fffbeb; color: #92400e; }
+
+.table-wrap { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th, .data-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--color-border); }
+.data-table th { color: var(--color-text-muted); font-weight: 600; }
+
+.stat-row { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+.stat { flex: 1; min-width: 110px; text-align: center; padding: 16px; border-radius: var(--radius); }
+.stat-value { font-size: 28px; font-weight: 700; }
+.stat-label { font-size: 13px; color: var(--color-text-muted); }
+/* centred card pages (home, login, signup) */
+.page-center { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 0; }
+.page-center > .page-container { margin: 0 auto; }
+.page-container.tall { min-height: 480px; display: flex; flex-direction: column; justify-content: center; }
+
+.feature-list { list-style: none; margin: 8px 0 28px; display: grid; gap: 10px; }
+.feature-list li { padding: 12px 14px; background: var(--color-primary-light); color: var(--color-primary-dark); border-radius: var(--radius); font-size: 15px; font-weight: 600; }
+
+a.tab { text-decoration: none; text-align: center; }
+.step-title { font-size: 17px; margin: 24px 0 12px; color: var(--color-primary-dark); }
+.badge-grey { background: #f1f5f9; color: #475569; }
+
+.lot-grid { display: grid; gap: 12px; margin-bottom: 20px; }
+.lot-card { padding: 14px; border: 1.5px solid var(--color-border); border-radius: var(--radius); background: var(--color-white); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.lot-card:hover { border-color: var(--color-primary); }
+.lot-card.selected { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.chip { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #ecfdf5; color: #065f46; }
+.chip.chip-full { background: #fef2f2; color: #991b1b; }
+
+.type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.type-option { padding: 12px; text-align: center; border: 1.5px solid var(--color-border); border-radius: var(--radius); background: var(--color-white); cursor: pointer; font-size: 14px; font-weight: 600; color: var(--color-text); }
+.type-option small { display: block; font-weight: 400; color: var(--color-text-muted); margin-top: 2px; }
+.type-option.active { border-color: var(--color-primary); background: var(--color-primary-light); }
+.type-option:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.booking-hero { text-align: center; padding: 24px 16px; border-radius: var(--radius); background: var(--color-primary-light); margin-bottom: 20px; }
+.booking-slot { font-size: 56px; font-weight: 800; color: var(--color-primary-dark); line-height: 1.1; }
+.booking-timer { font-size: 22px; font-weight: 700; margin-top: 10px; }
+.booking-timer.expired { color: var(--color-error); }

@@ -9,16 +9,12 @@ export async function getAreas() {
   return areas.sort((a, b) => a.localeCompare(b));
 }
 
-export async function getLotsWithAvailability(area) {
-  const lots = await Lot.find({ area }).sort({ name: 1 }).lean();
-  if (lots.length === 0) return [];
-
+// total and free slots per type, for a list of lots
+// free = physically empty AND (not held OR hold already expired)
+async function availabilityByLot(lotIds) {
   const now = new Date();
-
-  // one query: count total and free slots per (lot, type)
-  // free = physically empty AND (not held OR hold already expired)
   const rows = await Slot.aggregate([
-    { $match: { lot: { $in: lots.map((l) => l._id) } } },
+    { $match: { lot: { $in: lotIds } } },
     {
       $group: {
         _id: { lot: '$lot', type: '$type' },
@@ -52,19 +48,54 @@ export async function getLotsWithAvailability(area) {
     if (!byLot.has(key)) byLot.set(key, {});
     byLot.get(key)[row._id.type] = { total: row.total, free: row.free };
   }
+  return byLot;
+}
 
-  return lots.map((lot) => {
-    const found = byLot.get(lot._id.toString()) || {};
-    const availability = {};
-    // always return all 4 types, so the UI never has to guess
-    for (const type of TYPES) availability[type] = found[type] || { total: 0, free: 0 };
-    return {
-      id: lot._id,
-      name: lot.name,
-      area: lot.area,
-      address: lot.address,
-      location: lot.location,
-      availability,
-    };
+function shapeLot(lot, byLot) {
+  const found = byLot.get(lot._id.toString()) || {};
+  const availability = {};
+  // always return all 4 types, so the UI never has to guess
+  for (const type of TYPES) availability[type] = found[type] || { total: 0, free: 0 };
+  return {
+    id: lot._id,
+    name: lot.name,
+    area: lot.area,
+    address: lot.address,
+    location: lot.location,
+    availability,
+  };
+}
+
+export async function getLotsWithAvailability(area) {
+  const lots = await Lot.find({ area }).sort({ name: 1 }).lean();
+  if (lots.length === 0) return [];
+  const byLot = await availabilityByLot(lots.map((l) => l._id));
+  return lots.map((lot) => shapeLot(lot, byLot));
+}
+
+export async function getNearbyLots({ lat, lng, radiusKm, limit, vehicleType, availableOnly }) {
+  // $geoNear must be the first stage; it uses the 2dsphere index on Lot.location
+  const lots = await Lot.aggregate([
+    {
+      $geoNear: {
+        near: { type: 'Point', coordinates: [lng, lat] }, // GeoJSON order: longitude first
+        distanceField: 'distanceMeters',
+        maxDistance: radiusKm * 1000,
+        spherical: true,
+        key: 'location',
+      },
+    },
+    { $limit: 50 },
+  ]);
+  if (lots.length === 0) return [];
+
+  const byLot = await availabilityByLot(lots.map((l) => l._id));
+  let result = lots.map((lot) => {
+    const shaped = { ...shapeLot(lot, byLot), distanceMeters: Math.round(lot.distanceMeters) };
+    if (vehicleType) shaped.freeForVehicleType = shaped.availability[vehicleType].free;
+    return shaped;
   });
+
+  if (vehicleType && availableOnly) result = result.filter((l) => l.freeForVehicleType > 0);
+  return result.slice(0, limit);
 }

@@ -20,9 +20,15 @@ function publicUser(user) {
   } else if (user.lot) {
     lot = { id: user.lot };
   }
-  return { id: user._id, name: user.name, email: user.email, role: user.role, lot };
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    phoneNumber: user.phoneNumber ?? null,
+    lot,
+  };
 }
-
 // not exposed as a route anymore: the seed script uses it to create the first admin
 export async function registerAdmin({ name, email, password }) {
   const existing = await User.findOne({ email });
@@ -62,3 +68,46 @@ async function loginWithRole(role, { email, password }) {
 
 export const loginAdmin = (creds) => loginWithRole('admin', creds);
 export const loginStaff = (creds) => loginWithRole('staff', creds);
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NAME_REGEX = /^[A-Za-z\s]{2,50}$/;
+const PHONE_REGEX = /^[6-9]\d{9}$/;
+
+function validatePassword(password) {
+  const p = String(password ?? '');
+  if (p.length < 8) throw new Error('Password must be at least 8 characters');
+  // bcrypt silently ignores everything past 72 bytes
+  if (Buffer.byteLength(p, 'utf8') > 72) throw new Error('Password is too long (max 72 characters)');
+  return p;
+}
+
+export async function registerCustomer({ name, email, phoneNumber, password }) {
+  const cleanName = String(name ?? '').trim();
+  const cleanEmail = String(email ?? '').trim().toLowerCase();
+  const cleanPhone = String(phoneNumber ?? '').trim();
+
+  if (!NAME_REGEX.test(cleanName)) throw new Error('Name should only contain letters and spaces');
+  if (cleanEmail.length > 254 || !EMAIL_REGEX.test(cleanEmail)) throw new Error('Enter a valid email address');
+  if (!PHONE_REGEX.test(cleanPhone)) throw new Error('Enter a valid 10-digit mobile number');
+  const pass = validatePassword(password);
+
+  if (await User.findOne({ email: cleanEmail })) {
+    throw new Error('An account with this email already exists');
+  }
+
+  const passwordHash = await bcrypt.hash(pass, 10);
+  try {
+    const user = await User.create({
+      name: cleanName,
+      email: cleanEmail,
+      phoneNumber: cleanPhone,
+      passwordHash,
+      role: 'customer',
+    });
+    return { token: signToken(user), user: publicUser(user) }; // signed in straight after signup
+  } catch (err) {
+    if (err.code === 11000) throw new Error('An account with this email already exists');
+    throw err;
+  }
+}
+
+export const loginCustomer = (creds) => loginWithRole('customer', creds);

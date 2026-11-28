@@ -44,6 +44,9 @@ const sessionSchema = new mongoose.Schema(
       enum: ['ACTIVE', 'COMPLETED'],
       default: 'ACTIVE',
     },
+    checkedInBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    checkedOutBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    fareCalculatedAt: { type: Date, default: null },
     plateSource: {
       type: String,
       enum: ['manual', 'ocr'],
@@ -64,11 +67,12 @@ const sessionSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-sessionSchema.index({ lot: 1, status: 1 });
-// one ACTIVE session per vehicle, enforced by the database itself
+
+sessionSchema.index({ lot: 1, status: 1, checkOutTime: -1 });
 sessionSchema.index(
   { vehicleNumber: 1 },
   { unique: true, partialFilterExpression: { status: 'ACTIVE' } }
 );
+
 
 export const Session = mongoose.model('Session', sessionSchema);
