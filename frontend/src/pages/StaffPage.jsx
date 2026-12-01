@@ -4,9 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import CheckInForm from '../components/CheckInForm';
 import CheckOutForm from '../components/CheckOutForm';
 import ActiveSessions from '../components/ActiveSessions';
+import ReceiptModal from '../components/ReceiptModal';
 import SlotGrid from '../components/SlotGrid';
 import useLiveSlots from '../hooks/useLiveSlots';
-import { clearStaffAuth, getStaffUser } from '../utils/authStorage';
+import { receiptFromActiveRow } from '../utils/receipt.js';
+import { clearStaffAuth, getStaffUser } from '../utils/authStorage.js';
 
 const TABS = [
   ['checkin', 'Check in'],
@@ -21,6 +23,7 @@ export default function StaffPage() {
   const lotId = user?.lot?.id;
   const [tab, setTab] = useState('checkin');
   const [prefill, setPrefill] = useState('');
+  const [reprint, setReprint] = useState(null);
   const { slots, connected, loading, error } = useLiveSlots(lotId);
 
   const occupied = slots.filter((s) => s.occupancy === 'OCCUPIED').length;
@@ -35,7 +38,7 @@ export default function StaffPage() {
     return (
       <div className="page-container">
         <p className="error-text">Your account has no parking lot assigned. Please contact the admin.</p>
-        <div className="link-row"><a onClick={logout} style={{ cursor: 'pointer' }}>Logout</a></div>
+        <div className="link-row"><a onClick={logout}>Logout</a></div>
       </div>
     );
   }
@@ -50,7 +53,7 @@ export default function StaffPage() {
           <span className="muted">Logged in as {user.name}</span>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ color: connected ? '#059669' : '#9ca3af', fontWeight: 600 }}>
+          <div style={{ color: connected ? '#059669' : '#9ca3af', fontWeight: 700 }}>
             ● {connected ? 'Live' : 'Reconnecting...'}
           </div>
           <div className="muted">Free {free} · Occupied {occupied}</div>
@@ -65,15 +68,21 @@ export default function StaffPage() {
         ))}
       </div>
 
-      {tab === 'checkin' && <CheckInForm />}
-      {tab === 'checkout' && <CheckOutForm initialVehicleNumber={prefill} />}
+      {(tab === 'checkin' || tab === 'checkout') && (
+        <div className="form-narrow">
+          {tab === 'checkin' ? <CheckInForm /> : <CheckOutForm initialVehicleNumber={prefill} />}
+        </div>
+      )}
+
       {tab === 'parked' && (
         <ActiveSessions
           lotId={lotId}
           refreshKey={slots}
           onCheckout={(vehicleNumber) => { setPrefill(vehicleNumber); setTab('checkout'); }}
+          onReprint={(row) => setReprint(receiptFromActiveRow(row, user))}
         />
       )}
+
       {tab === 'slots' && (
         <>
           {error && <div className="error-text">{error}</div>}
@@ -81,9 +90,9 @@ export default function StaffPage() {
         </>
       )}
 
-      <div className="link-row">
-        <a onClick={logout} style={{ cursor: 'pointer' }}>Logout</a>
-      </div>
+      <div className="link-row"><a onClick={logout}>Logout</a></div>
+
+      {reprint && <ReceiptModal receipt={reprint} onClose={() => setReprint(null)} />}
     </div>
   );
 }

@@ -50,7 +50,7 @@ export default function LoginForm({
 
   return (
     <div className="page-center">
-      <div className="page-container">
+      <div className="page-container auth">
         <h1 className="page-title">{title}</h1>
         <p className="page-subtitle">{subtitle}</p>
 

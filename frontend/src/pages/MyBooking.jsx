@@ -76,7 +76,7 @@ export default function MyBooking() {
       )}
 
       {active && (
-        <>
+        <div className="form-narrow">
           <div className="booking-hero">
             <div className="muted">Your slot</div>
             <div className="booking-slot">{active.slotNumber}</div>
@@ -98,7 +98,7 @@ export default function MyBooking() {
           <button className="btn-secondary" style={{ width: '100%' }} onClick={handleCancel} disabled={busy || expired}>
             {busy ? 'Cancelling...' : 'Cancel booking'}
           </button>
-        </>
+        </div>
       )}
 
       {past.length > 0 && (

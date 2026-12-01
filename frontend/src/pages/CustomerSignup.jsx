@@ -69,13 +69,14 @@ export default function CustomerSignup() {
 
   return (
     <div className="page-center">
-      <div className="page-container">
+      <div className="page-container auth auth-wide">
         <h1 className="page-title">Create your account</h1>
         <p className="page-subtitle">Sign up to book a parking spot</p>
 
         <form onSubmit={handleSubmit} noValidate>
           {submitError && <div className="error-text" style={{ marginBottom: 16 }}>{submitError}</div>}
 
+          <div className="form-grid">
           {FIELDS.map((f) => (
             <div className="form-group" key={f.name}>
               <label className="form-label">{f.label}</label>
@@ -91,8 +92,9 @@ export default function CustomerSignup() {
               />
               {errors[f.name] && <div className="error-text">{errors[f.name]}</div>}
             </div>
+            
           ))}
-
+          </div>
           <button type="submit" className="btn-primary" disabled={loading}>
             {loading ? 'Creating account...' : 'Sign up'}
           </button>

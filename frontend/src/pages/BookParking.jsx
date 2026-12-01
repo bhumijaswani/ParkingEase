@@ -162,7 +162,7 @@ export default function BookParking() {
           )}
 
           {selectedLot && (
-            <>
+            <div className="form-narrow">
               <h2 className="step-title">3. Your vehicle</h2>
               <div className="type-grid" style={{ marginBottom: 16 }}>
                 {TYPES.map((t) => {
@@ -211,7 +211,7 @@ export default function BookParking() {
               <p className="muted" style={{ marginTop: 10 }}>
                 Your slot is held for 15 minutes. Tell the staff your vehicle number when you arrive.
               </p>
-            </>
+            </div>
           )}
         </>
       )}

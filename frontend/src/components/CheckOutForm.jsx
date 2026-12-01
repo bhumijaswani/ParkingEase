@@ -2,7 +2,9 @@
 import { useState, useEffect } from 'react';
 import axiosClient from '../api/axiosClient';
 import { validateVehicleNumber } from '../utils/validators';
-
+import ReceiptModal from './ReceiptModal';
+import { receiptFromPayment } from '../utils/receipt';
+import { getStaffUser } from '../utils/authStorage';
 const normalize = (v) => v.toUpperCase().replace(/\s/g, '');
 
 export default function CheckOutForm({ initialVehicleNumber = '', onDone }) {
@@ -12,6 +14,7 @@ export default function CheckOutForm({ initialVehicleNumber = '', onDone }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [loading, setLoading] = useState(false);
+  const [receipt, setReceipt] = useState(null);
 
   // arriving from the "Parked now" list with a vehicle already chosen
   useEffect(() => {
@@ -63,6 +66,7 @@ export default function CheckOutForm({ initialVehicleNumber = '', onDone }) {
         paymentMethod,
       });
       setDone(`Checked out. Slot ${res.data.slot.slotNumber} is free. Paid by ${paymentMethod.toUpperCase()}.`);
+      setReceipt(receiptFromPayment(res.data, getStaffUser()));
       setPending(null);
       setVehicleNumber('');
       onDone?.();
@@ -117,6 +121,7 @@ export default function CheckOutForm({ initialVehicleNumber = '', onDone }) {
           </div>
         </div>
       )}
+      {receipt && <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );
 }

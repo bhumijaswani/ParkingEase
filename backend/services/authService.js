@@ -93,6 +93,9 @@ export async function registerCustomer({ name, email, phoneNumber, password }) {
   if (await User.findOne({ email: cleanEmail })) {
     throw new Error('An account with this email already exists');
   }
+  if (await User.findOne({ role: 'customer', phoneNumber: cleanPhone })) {
+    throw new Error('An account with this phone number already exists');
+  }
 
   const passwordHash = await bcrypt.hash(pass, 10);
   try {
@@ -104,8 +107,14 @@ export async function registerCustomer({ name, email, phoneNumber, password }) {
       role: 'customer',
     });
     return { token: signToken(user), user: publicUser(user) }; // signed in straight after signup
-  } catch (err) {
-    if (err.code === 11000) throw new Error('An account with this email already exists');
+  }catch (err) {
+    if (err.code === 11000) {
+      throw new Error(
+        err.keyPattern?.phoneNumber
+          ? 'An account with this phone number already exists'
+          : 'An account with this email already exists'
+      );
+    }
     throw err;
   }
 }

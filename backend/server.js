@@ -14,6 +14,7 @@ import vehicleOwnerRoutes from './routes/vehicleOwnerRoute.js';
 import lotRoutes from './routes/lotRoute.js';
 import bookingRoutes from './routes/bookingRoute.js';
 import customerAuthRoutes from './routes/customerAuthRoute.js';
+import rateRoutes from './routes/rateRoute.js';
 
 const app = express();
 
@@ -38,6 +39,8 @@ app.use('/api/customer', customerAuthRoutes);
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
+
+app.use('/api/rates', rateRoutes);
 
 
 const PORT = process.env.PORT || 5000;

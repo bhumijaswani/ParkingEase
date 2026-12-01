@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import axiosClient from '../api/axiosClient';
 
 // refreshKey changes whenever the live slots change, which re-fetches this list
-export default function ActiveSessions({ lotId, refreshKey, onCheckout }) {
+export default function ActiveSessions({ lotId, refreshKey, onCheckout, onReprint }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const hasActions = Boolean(onCheckout || onReprint);
 
   useEffect(() => {
     if (!lotId) return undefined;
@@ -38,7 +39,7 @@ export default function ActiveSessions({ lotId, refreshKey, onCheckout }) {
         <thead>
           <tr>
             <th>Vehicle</th><th>Owner</th><th>Slot</th><th>Source</th><th>In</th><th>Parked (min)</th><th>Checked in by</th>
-            {onCheckout && <th></th>}
+            {hasActions && <th></th>}
           </tr>
         </thead>
         <tbody>
@@ -51,8 +52,15 @@ export default function ActiveSessions({ lotId, refreshKey, onCheckout }) {
               <td>{new Date(r.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
               <td>{r.durationMinutes}</td>
               <td>{r.checkedInBy ?? '-'}</td>
-              {onCheckout && (
-                <td><button className="btn-secondary small" onClick={() => onCheckout(r.vehicleNumber)}>Check out</button></td>
+              {hasActions && (
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {onReprint && (
+                    <button className="btn-secondary small" onClick={() => onReprint(r)}>Receipt</button>
+                  )}{' '}
+                  {onCheckout && (
+                    <button className="btn-secondary small" onClick={() => onCheckout(r.vehicleNumber)}>Check out</button>
+                  )}
+                </td>
               )}
             </tr>
           ))}

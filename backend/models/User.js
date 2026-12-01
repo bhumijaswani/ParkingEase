@@ -67,4 +67,9 @@ userSchema.pre('validate', function () {
     }
   }
 });
+// one customer account per phone number (gate-registry vehicle records may still share a phone)
+userSchema.index(
+  { phoneNumber: 1 },
+  { unique: true, partialFilterExpression: { role: 'customer' } }
+);
 export const User = mongoose.model('User', userSchema);

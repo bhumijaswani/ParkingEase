@@ -5,7 +5,7 @@ export default function Home() {
   const navigate = useNavigate();
   return (
     <div className="page-center">
-      <div className="page-container tall">
+      <div className="page-container auth">
         <h1 className="page-title">ParkingEase</h1>
         <p className="page-subtitle">Find and book parking across Delhi</p>
 

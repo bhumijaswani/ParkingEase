@@ -1,5 +1,8 @@
 // src/components/CheckInForm.jsx
 import { useState } from 'react';
+import ReceiptModal from './ReceiptModal';
+import { receiptFromCheckIn } from '../utils/receipt';
+import { getStaffUser } from '../utils/authStorage';
 import axiosClient from '../api/axiosClient';
 import {
   validateName,
@@ -21,7 +24,7 @@ export default function CheckInForm({ onDone }) {
   const [submitError, setSubmitError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
-
+  const [receipt, setReceipt] = useState(null);
   const owner = lookup?.owner ?? null;
   const info = lookup?.info ?? null; // booking lookup result
   const bookedHere = Boolean(info?.hasBooking && info.atThisLot);
@@ -98,6 +101,7 @@ export default function CheckInForm({ onDone }) {
       const res = await axiosClient.post('/sessions/check-in', payload);
       const how = res.data.source === 'booking' ? 'booked slot' : 'best available slot';
       setSuccess(`Checked in at slot ${res.data.slot.slotNumber} (${how})`);
+      setReceipt(receiptFromCheckIn(res.data, getStaffUser()));
       reset();
       onDone?.();
     } catch (e) {
@@ -206,6 +210,10 @@ export default function CheckInForm({ onDone }) {
             <a onClick={reset} style={{ cursor: 'pointer' }}>← Check a different vehicle</a>
           </div>
         </>
+      )}
+
+      {receipt && (
+        <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />
       )}
     </div>
   );
