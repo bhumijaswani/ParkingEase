@@ -139,10 +139,10 @@ async function seed() {
   const ADMIN_EMAIL = 'admin@parkease.test';
   if (!(await User.findOne({ email: ADMIN_EMAIL }))) {
     await registerAdmin({ name: 'Admin', email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    console.log(`Created admin: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
+    console.log("Admin created");
   }
   console.log(`Created ${staffDocs.length} staff accounts`);
-  console.log(`Demo staff login: rohini.a@parkease.test / ${STAFF_PASSWORD}`);
+  // console.log(`Demo staff login: rohini.a@parkease.test / ${STAFF_PASSWORD}`);
 
   await mongoose.disconnect();
   console.log('Done, disconnected');
