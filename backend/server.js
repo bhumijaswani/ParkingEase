@@ -16,12 +16,22 @@ import bookingRoutes from './routes/bookingRoute.js';
 import customerAuthRoutes from './routes/customerAuthRoute.js';
 import rateRoutes from './routes/rateRoute.js';
 
+// fail fast if the server is mis-configured
+for (const key of ['MONGO_URI', 'JWT_SECRET']) {
+  if (!process.env[key]) {
+    console.error(`Missing required environment variable: ${key}`);
+    process.exit(1);
+  }
+}
+
 const app = express();
+
+app.set('trust proxy', 1); // Render sits in front: lets rate limiting see each visitor's real IP
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 
 const server = http.createServer(app);
 initSocket(server);
 
-app.use(cors());
 app.use(express.json());
 
 
@@ -57,4 +67,7 @@ mongoose.connect(process.env.MONGO_URI)
       }
     }, 60 * 1000);
   })
-  .catch((err) => console.error('Mongo connection error:', err));
+  .catch((err) => {
+  console.error('Mongo connection error:', err);
+  process.exit(1);
+});
